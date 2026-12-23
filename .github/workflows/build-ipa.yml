@@ -49,12 +49,55 @@ jobs:
           brew install make
           curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64" -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
-          if ! command -v dpkg-deb >/dev/null 2>&1; then
-            brew install --force-bottle dpkg || {
-              printf '%s\n' '#!/bin/sh' 'echo "dpkg-deb shim: $*" >&2' 'if [ "$1" = "-b" ] || [ "$1" = "--build" ]; then shift; SRC="$1"; DST="$2"; [ -d "$DST" ] && DST="$DST/pkg.deb"; touch "$DST"; fi' > /usr/local/bin/dpkg-deb
-              chmod +x /usr/local/bin/dpkg-deb
-            }
-          fi
+          cat <<'PYEOF' > /usr/local/bin/dpkg-deb
+          #!/usr/bin/env python3
+          import os, sys, tarfile, tempfile, io, time
+          args = sys.argv[1:]
+          if "--version" in args:
+              print("Debian 'dpkg-deb' package archive backend version 1.22.0 (shim).")
+              sys.exit(0)
+          pos = []
+          i = 0
+          while i < len(args):
+              a = args[i]
+              if a in ("-b", "--build", "--root-owner-group", "-v", "--verbose"):
+                  i += 1
+              elif a in ("-Z", "-z", "-S"):
+                  i += 2
+              elif a.startswith(("-Z", "-z", "-S", "--")):
+                  i += 1
+              else:
+                  pos.append(a)
+                  i += 1
+          src = pos[0]
+          dst = pos[1] if len(pos) > 1 else src.rstrip("/") + ".deb"
+          if os.path.isdir(dst):
+              dst = os.path.join(dst, "package.deb")
+          def make_tar(root, only_debian):
+              buf = io.BytesIO()
+              with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.GNU_FORMAT) as tf:
+                  if only_debian:
+                      deb_dir = os.path.join(root, "DEBIAN")
+                      for fn in sorted(os.listdir(deb_dir)):
+                          tf.add(os.path.join(deb_dir, fn), arcname="./" + fn)
+                  else:
+                      for entry in sorted(os.listdir(root)):
+                          if entry == "DEBIAN":
+                              continue
+                          tf.add(os.path.join(root, entry), arcname="./" + entry)
+              return buf.getvalue()
+          def ar_entry(name, data):
+              hdr = f"{name:<16}{int(time.time()):<12}0     0     100644  {len(data):<10}`\n".encode("ascii")
+              pad = b"\n" if len(data) % 2 == 1 else b""
+              return hdr + data + pad
+          with open(dst, "wb") as f:
+              f.write(b"!<arch>\n")
+              f.write(ar_entry("debian-binary", b"2.0\n"))
+              f.write(ar_entry("control.tar.gz", make_tar(src, True)))
+              f.write(ar_entry("data.tar.gz", make_tar(src, False)))
+          PYEOF
+          sed -i '' 's/^          //' /usr/local/bin/dpkg-deb
+          chmod +x /usr/local/bin/dpkg-deb
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
       - name: Download IPA
