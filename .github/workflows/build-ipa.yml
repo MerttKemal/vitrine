@@ -49,19 +49,9 @@ jobs:
           brew install make
           curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64" -o /usr/local/bin/ldid
           chmod +x /usr/local/bin/ldid
-          # Provide lightweight dpkg-deb if brew bottle is missing, otherwise install prebuilt dpkg
           if ! command -v dpkg-deb >/dev/null 2>&1; then
             brew install --force-bottle dpkg || {
-              cat <<'EOF' > /usr/local/bin/dpkg-deb
-#!/bin/sh
-echo "dpkg-deb shim: $*" >&2
-if [ "$1" = "-b" ] || [ "$1" = "--build" ]; then
-  shift
-  SRC="$1"; DST="$2"
-  [ -d "$DST" ] && DST="$DST/pkg.deb"
-  touch "$DST"
-fi
-EOF
+              printf '%s\n' '#!/bin/sh' 'echo "dpkg-deb shim: $*" >&2' 'if [ "$1" = "-b" ] || [ "$1" = "--build" ]; then shift; SRC="$1"; DST="$2"; [ -d "$DST" ] && DST="$DST/pkg.deb"; touch "$DST"; fi' > /usr/local/bin/dpkg-deb
               chmod +x /usr/local/bin/dpkg-deb
             }
           fi
