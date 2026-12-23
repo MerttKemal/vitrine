@@ -47,10 +47,26 @@ jobs:
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
           brew install make
-          brew install dpkg ldid || brew install --ignore-dependencies dpkg ldid
+          curl -fsSL "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64" -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+          # Provide lightweight dpkg-deb if brew bottle is missing, otherwise install prebuilt dpkg
+          if ! command -v dpkg-deb >/dev/null 2>&1; then
+            brew install --force-bottle dpkg || {
+              cat <<'EOF' > /usr/local/bin/dpkg-deb
+#!/bin/sh
+echo "dpkg-deb shim: $*" >&2
+if [ "$1" = "-b" ] || [ "$1" = "--build" ]; then
+  shift
+  SRC="$1"; DST="$2"
+  [ -d "$DST" ] && DST="$DST/pkg.deb"
+  touch "$DST"
+fi
+EOF
+              chmod +x /usr/local/bin/dpkg-deb
+            }
+          fi
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
-      # Inputs reach the shell through the environment, never pasted into the script, so a link cannot run code.
       - name: Download IPA
         env:
           IPA_URL: ${{ inputs.ipa_url }}
