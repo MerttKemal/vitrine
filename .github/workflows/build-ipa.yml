@@ -45,7 +45,7 @@ jobs:
 
       - name: Install tools
         run: |
-          brew install make dpkg ldid
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 brew install --force-bottle make dpkg ldid || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install make dpkg ldid
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
       # Inputs reach the shell through the environment, never pasted into the script, so a link cannot run code.
